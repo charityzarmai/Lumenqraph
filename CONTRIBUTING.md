@@ -31,21 +31,33 @@ The `cargo audit` and `cargo deny check` commands verify dependency security and
 
 `cargo test --workspace` skips anything marked `#[ignore]`, which is every test
 that needs a real database (retention pruning, contract-spec versioning, webhook
-enqueue). To run those, point `TEST_DATABASE_URL` at a database you don't mind
-losing — each test resets the schema to isolate itself:
+enqueue). To run the full suite including these tests, use:
+
+```bash
+make test-db
+```
+
+This command automatically:
+- Starts the local Postgres container via `docker compose up -d`
+- Sets `TEST_DATABASE_URL` to point to the local database
+- Runs all ignored tests with proper isolation
+
+Alternatively, to run against a custom database:
 
 ```bash
 docker run -d --rm --name lq-test-pg \
   -e POSTGRES_PASSWORD=pw -e POSTGRES_DB=lumenqraph -p 55433:5432 postgres:16-alpine
 
 export TEST_DATABASE_URL=postgres://postgres:pw@localhost:55433/lumenqraph
-cargo test -p lumenqraph-indexer  -- --ignored --test-threads=1
-cargo test -p lumenqraph-webhooks -- --ignored --test-threads=1
+cargo test -p lumenqraph-indexer  -- --ignored
+cargo test -p lumenqraph-webhooks -- --ignored
+cargo test -p lumenqraph-api      -- --ignored
+cargo test -p lumenqraph-mcp      -- --ignored
 ```
 
-`--test-threads=1` is required, not a preference: each test runs
-`DROP SCHEMA public CASCADE` to start clean, so two running at once will drop
-the tables out from under each other.
+**Note**: Each test now provisions its own isolated Postgres schema (unique UUID
+name), so they are safe to run in parallel and cannot corrupt each other. The old
+`--test-threads=1` requirement has been removed.
 
 CI runs all of the above against a Postgres service.
 
